@@ -39,6 +39,8 @@ Use the resulting `*.streamlit.app` link to share the app.
 
 Cloudflare currently lists 10 GB-month of R2 storage, 1 million Class A operations, and 10 million Class B operations per month at no charge. Workers Free lists 100,000 requests per day. A file may be up to 500 MiB; storage capacity is shared across all active files. These are provider quotas, not guarantees: traffic or storage beyond a free allocation can require a paid plan or be throttled. Review [R2 pricing](https://developers.cloudflare.com/r2/pricing/) and [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/) before deployment.
 
+Activating R2 in the dashboard may ask for a payment method even though its listed base tier is $0/month. The activation page separately offers an opt-in to charges for usage beyond the free limits. Do not accept that option unless you want to authorize overage billing. If you do not want to enter a payment method, stop at R2 activation; the file service cannot be deployed until R2 is active.
+
 Share bytes are removed on revocation and within an hour after expiry by the Worker cron. Incomplete uploads are aborted and removed after 48 hours. Transfer history metadata remains in D1 after file bytes expire. The Streamlit interface can hibernate after inactivity; waking the interface does not affect files stored in R2.
 
 ## Local development
