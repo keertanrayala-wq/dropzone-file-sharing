@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: dropzone-api
+    runtime: docker
+    plan: starter
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/me
+    envVars:
+      - key: PORT
+        value: 10000
+      - key: DROPZONE_DATA
+        value: /var/data/dropzone
+    disk:
+      name: dropzone-data
+      mountPath: /var/data
+      sizeGB: 10

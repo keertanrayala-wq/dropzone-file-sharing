@@ -45,6 +45,28 @@ with connect() as db:
     CREATE INDEX IF NOT EXISTS shares_user_created ON shares(user_id,created DESC);
     """)
 
+def clean_storage():
+    """Expire file bytes and abandoned parts without discarding transfer history."""
+    while True:
+        try:
+            now = int(time.time())
+            with LOCK, connect() as db:
+                expired = [r[0] for r in db.execute("SELECT id FROM shares WHERE revoked=1 OR expires<=?", (now,))]
+                stale = [r[0] for r in db.execute("SELECT id FROM uploads WHERE created<?", (now - 48 * 3600,))]
+                for uid in stale:
+                    db.execute("DELETE FROM chunks WHERE upload_id=?", (uid,))
+                    db.execute("DELETE FROM uploads WHERE id=?", (uid,))
+            import shutil
+            for uid in expired:
+                (FILES / uid).unlink(missing_ok=True)
+            for uid in stale:
+                shutil.rmtree(PARTS / uid, ignore_errors=True)
+        except Exception as exc:
+            if os.environ.get("DROPZONE_LOG") == "1": print(f"Storage cleanup failed: {exc}")
+        time.sleep(3600)
+
+threading.Thread(target=clean_storage, daemon=True).start()
+
 def password_hash(password, salt):
     return hashlib.scrypt(password.encode(), salt=salt, n=2**14, r=8, p=1)
 
@@ -63,8 +85,21 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Access-Control-Allow-Origin", os.environ.get("CORS_ORIGIN", "*"))
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type")
+        self.send_header("Access-Control-Expose-Headers", "Content-Disposition, Content-Length")
         self.end_headers()
         self.wfile.write(body)
+
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self.send_header("Access-Control-Allow-Origin", os.environ.get("CORS_ORIGIN", "*"))
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type")
+        self.send_header("Access-Control-Max-Age", "600")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
 
     def body(self, limit=1024 * 1024):
         try: length = int(self.headers.get("Content-Length", "0"))
@@ -251,7 +286,10 @@ class Handler(BaseHTTPRequestHandler):
         if not user: return
         if p.startswith("/api/shares/"):
             sid = p.rsplit("/",1)[-1]
-            with connect() as db: cur = db.execute("UPDATE shares SET revoked=1 WHERE id=? AND user_id=?", (sid,user["id"]))
+            with connect() as db:
+                cur = db.execute("UPDATE shares SET revoked=1 WHERE id=? AND user_id=?", (sid,user["id"]))
+                owned = cur.rowcount > 0
+            if owned: (FILES / sid).unlink(missing_ok=True)
             return self.send_json(200 if cur.rowcount else 404, {"ok": bool(cur.rowcount)})
         if p.startswith("/api/uploads/"):
             uid = p.rsplit("/",1)[-1]

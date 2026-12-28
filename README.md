@@ -1,6 +1,6 @@
 # Dropzone
 
-Dropzone is a small, self-hosted file handoff app. Senders create an account, upload a file, then share an eight-character code. Recipients can use that code from another device without an account. Senders can review download counts, revoke access, and choose a 24-hour, 7-day, or 30-day expiry.
+Dropzone is a file handoff app with a Streamlit front end and a small Python multipart API. Senders create an account, upload a file, then share an eight-character code. Recipients can use that code from another device without an account. Senders can review download counts, revoke access, and choose a 24-hour, 7-day, or 30-day expiry.
 
 ## Run locally
 
@@ -20,7 +20,7 @@ The server creates the data directory if needed. Back up that directory to prese
 
 ## Public hosting with Docker
 
-The included `Dockerfile` builds a container that listens on port `10000` and stores account and file data in `/var/data/dropzone`. On a hosting provider, mount a **persistent volume** at `/var/data` and allow inbound HTTPS traffic to the app. Set `PORT` to the port required by the provider and keep `DROPZONE_DATA` on that persistent mount. Do not deploy with an ephemeral-only filesystem: restarts or redeploys would erase active transfers, accounts, and shared files. This single-process app expects one writable instance so its SQLite database and local lock stay coherent.
+The included `Dockerfile` runs the API. `render.yaml` configures one Render web service with a 10 GB persistent disk mounted at `/var/data`. The API listens on port `10000`, and the database and file parts are stored under `/var/data/dropzone`. The service is intentionally a single instance because SQLite and the process lock are local to that instance.
 
 For local Docker use:
 
@@ -29,7 +29,25 @@ docker build -t dropzone .
 docker run --rm -p 8000:10000 -v dropzone-data:/var/data dropzone
 ```
 
-Then open [http://localhost:8000](http://localhost:8000). Public hosting needs a provider account and persistent storage; review its current plan and bandwidth costs before creating a service.
+Then open [http://localhost:8000](http://localhost:8000). For public hosting, deploy the `render.yaml` Blueprint from the public GitHub repository. Copy the resulting `https://...onrender.com` service URL.
+
+## Streamlit Community Cloud front end
+
+`streamlit_app.py` is the public interface. Uploads run in a small browser component that sends 5 MiB parts directly to the API, so the Streamlit process does not buffer each 500 MB file. The API performs integrity checks, resume, access control, and downloads.
+
+1. Deploy the Render Blueprint and copy the API's `onrender.com` URL.
+2. At [share.streamlit.io](https://share.streamlit.io), create an app from this repository, branch `main`, entry point `streamlit_app.py`.
+3. In Streamlit app settings, add this secret, replacing the value with the API URL:
+
+   ```toml
+   API_BASE_URL = "https://dropzone-api.onrender.com"
+   ```
+
+4. Share the public `*.streamlit.app` URL.
+
+Render's persistent disk prevents file loss on restart; its starter web service and 10 GB disk are paid resources. At the current listed rates, that is about **$9.50/month** ($7 compute plus $2.50 disk), before bandwidth or other usage. Review the [Render pricing page](https://render.com/pricing) before creating the service. Render requires a persistent disk for durable local file storage; its [free web services use ephemeral storage](https://render.com/docs/free).
+
+Streamlit's uploader limit is configured at 500 MB, and the browser component streams parts directly to the API. Community Cloud can hibernate apps after 12 hours without traffic, so the first visit after idle may need to wake the UI; stored files remain on the Render disk. See the [Streamlit Community Cloud deployment guide](https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app/deploy).
 
 ## Design
 
