@@ -187,10 +187,10 @@ class Handler(BaseHTTPRequestHandler):
             if p.startswith("/api/uploads/") and p.endswith("/complete"):
                 uid = p.split("/")[3]; data = json.loads(self.body())
                 with LOCK, connect() as db:
+                    existing = db.execute("SELECT id,code,expires FROM shares WHERE id=? AND user_id=?", (uid,user["id"])).fetchone()
+                    if existing: return self.send_json(200, {"id": uid, "code": existing["code"], "expires": existing["expires"]})
                     upload = db.execute("SELECT * FROM uploads WHERE id=? AND user_id=?", (uid,user["id"])).fetchone()
                     if not upload: return self.send_json(404, {"error": "Upload not found."})
-                    existing = db.execute("SELECT id,code FROM shares WHERE id=?", (uid,)).fetchone()
-                    if existing: return self.send_json(200, {"id": uid, "code": existing["code"]})
                     parts = db.execute("SELECT idx,size,sha256 FROM chunks WHERE upload_id=? ORDER BY idx", (uid,)).fetchall()
                     if len(parts) != upload["expected_chunks"] or [x["idx"] for x in parts] != list(range(upload["expected_chunks"])): return self.send_json(409, {"error": "Some parts are missing. Resume the upload and try again."})
                     whole = hashlib.sha256(); temp = FILES / (uid + ".tmp")
