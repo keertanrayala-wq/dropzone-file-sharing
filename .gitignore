@@ -2,3 +2,6 @@ __pycache__/
 *.py[cod]
 work/data/
 .DS_Store
+.streamlit/secrets.toml
+node_modules/
+.wrangler/
