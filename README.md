@@ -18,6 +18,19 @@ PORT=8080 DROPZONE_DATA=/var/lib/dropzone python3 server.py
 
 The server creates the data directory if needed. Back up that directory to preserve accounts, active transfers, and shared files. Run behind a TLS terminating reverse proxy for any deployment beyond local development; TLS protects credentials and file contents in transit. Keep the data directory private and include it in your storage and backup capacity planning.
 
+## Public hosting with Docker
+
+The included `Dockerfile` builds a container that listens on port `10000` and stores account and file data in `/var/data/dropzone`. On a hosting provider, mount a **persistent volume** at `/var/data` and allow inbound HTTPS traffic to the app. Set `PORT` to the port required by the provider and keep `DROPZONE_DATA` on that persistent mount. Do not deploy with an ephemeral-only filesystem: restarts or redeploys would erase active transfers, accounts, and shared files. This single-process app expects one writable instance so its SQLite database and local lock stay coherent.
+
+For local Docker use:
+
+```sh
+docker build -t dropzone .
+docker run --rm -p 8000:10000 -v dropzone-data:/var/data dropzone
+```
+
+Then open [http://localhost:8000](http://localhost:8000). Public hosting needs a provider account and persistent storage; review its current plan and bandwidth costs before creating a service.
+
 ## Design
 
 - **Transfer protocol:** Files are split into 5 MiB parts. Three browser workers upload parts concurrently. Each part is written to a temporary file, flushed, atomically renamed, and recorded in SQLite with its byte count and SHA-256 digest. Repeating a request for an identical part returns success without writing it again. Failed requests retry with exponential backoff. The browser checks its connection state and retains successfully uploaded parts on the server, so selecting the same file again resumes missing parts after a reload or network interruption.
